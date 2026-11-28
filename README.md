@@ -13,6 +13,12 @@ npm run build          # static site in dist/ (code-split; host it on Netlify, V
 npm run build:single   # one self-contained HTML file in dist-single/
 ```
 
+## GitHub Pages
+
+Pushing to `main` builds and deploys the site with GitHub Actions at
+`https://rajashekarelluri1.github.io/studio/`. The deployment workflow sets the
+Vite base path for this project repository; regular local builds keep using `/`.
+
 ## Stack
 
 React 18, TypeScript, Vite, Tailwind CSS, Framer Motion, `idb` (IndexedDB), Canvas 2D (GPU-accelerated), Web Workers, Web Audio, MediaRecorder, and `fix-webm-duration`.

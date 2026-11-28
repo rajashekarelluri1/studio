@@ -21,6 +21,8 @@ const steps = [
   ['03', 'Send it out', 'Export for the screen it was made for — from vertical to 4K.'],
 ];
 
+const imagePath = (filename: string) => `${import.meta.env.BASE_URL}images/${filename}`;
+
 export default function Landing() {
   const { user } = useAuth();
   const reducedMotion = useReducedMotion();
@@ -95,9 +97,12 @@ export default function Landing() {
               </motion.div>
               <div className="mt-8 flex items-center justify-center gap-3 text-xs text-zinc-500 md:justify-start">
                 <span className="flex -space-x-2">
-                  {['/images/studio-portrait.jpg', '/images/studio-ocean.jpg', '/images/studio-landscape.jpg'].map((src) => (
-                    <img key={src} src={src} alt="" className="h-7 w-7 rounded-full border-2 border-ink-950 object-cover" />
-                  ))}
+                  {['studio-portrait.jpg', 'studio-ocean.jpg', 'studio-landscape.jpg'].map((name) => {
+                    const src = imagePath(name);
+                    return (
+                      <img key={src} src={src} alt="" className="h-7 w-7 rounded-full border-2 border-ink-950 object-cover" />
+                    );
+                  })}
                 </span>
                 <span>Everything stays on your device</span>
               </div>
@@ -112,7 +117,7 @@ export default function Landing() {
                 className="landing-hero-frame relative overflow-hidden rounded-[2rem] border border-white/15 bg-ink-800 shadow-[0_38px_100px_-35px_rgba(80,55,150,.7)]"
               >
                 <motion.img
-                  src="/images/studio-landscape.jpg"
+                  src={imagePath('studio-landscape.jpg')}
                   alt="A sweeping landscape ready to become a cinematic story"
                   style={{ y: reducedMotion ? 0 : heroImageY, scale: reducedMotion ? 1.05 : 1.15 }}
                   className="absolute inset-0 h-full w-full object-cover"
@@ -136,7 +141,7 @@ export default function Landing() {
                 transition={{ delay: 0.55, duration: 0.55 }}
                 className="absolute -bottom-1 left-0 flex items-center gap-3 rounded-2xl border border-white/10 bg-ink-900/95 p-2.5 pr-5 shadow-xl backdrop-blur-xl sm:-left-1"
               >
-                <img src="/images/studio-portrait.jpg" alt="" className="h-12 w-12 rounded-xl object-cover" />
+                <img src={imagePath('studio-portrait.jpg')} alt="" className="h-12 w-12 rounded-xl object-cover" />
                 <div>
                   <div className="text-xs font-medium text-white">A new point of view</div>
                   <div className="mt-0.5 text-[10px] text-zinc-400">Photo studio · Color & light</div>
@@ -149,7 +154,7 @@ export default function Landing() {
                 transition={{ delay: 0.7, duration: 0.55 }}
                 className="absolute right-0 top-12 hidden w-32 overflow-hidden rounded-2xl border border-white/15 bg-ink-900 p-1.5 shadow-2xl sm:block"
               >
-                <img src="/images/studio-ocean.jpg" alt="" className="h-24 w-full rounded-xl object-cover" />
+                <img src={imagePath('studio-ocean.jpg')} alt="" className="h-24 w-full rounded-xl object-cover" />
                 <div className="px-2 pb-1 pt-2 text-[10px] font-medium text-white">Color in motion</div>
               </motion.div>
             </div>
@@ -172,14 +177,14 @@ export default function Landing() {
           </motion.div>
           <div className="grid gap-4 md:grid-cols-12 md:items-center">
             <ScrollPhoto
-              src="/images/studio-portrait.jpg"
+              src={imagePath('studio-portrait.jpg')}
               alt="Portrait photography with soft natural light"
               title="Find the feeling"
               detail="Thoughtful photo tools"
               className="landing-photo-portrait md:col-span-4"
             />
             <ScrollPhoto
-              src="/images/studio-ocean.jpg"
+              src={imagePath('studio-ocean.jpg')}
               alt="Ocean waves catching the light"
               title="Let it move"
               detail="A timeline made for stories"
