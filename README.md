@@ -27,11 +27,11 @@ React 18, TypeScript, Vite, Tailwind CSS, Framer Motion, `idb` (IndexedDB), Canv
 
 ```
 src/
-  App.tsx                 routes, auth guard, lazy-loaded editors
+  App.tsx                 routes and lazy-loaded editors
   lib/
     types.ts              domain model (projects, layers, clips, tracks)
-    db.ts                 IndexedDB data layer, scoped by userId (in-memory fallback)
-    auth.tsx              accounts: PBKDF2-SHA256 (210k iterations) + session tokens
+    db.ts                 IndexedDB data layer and local workspace migration
+    localWorkspace.tsx    shared local-only workspace and preferences
     useProject.ts         load, undo/redo, crash-recovery drafts, autosave
     history.ts            undo/redo with drag-merging
     media.ts              import validation and decoding, thumbnails, downloads
@@ -39,7 +39,7 @@ src/
     presets.ts            filters, social sizes, fonts, stickers
     router.ts             tiny router
   components/             UI kit, editor chrome (top bar, media panel)
-  pages/                  Landing, Auth, Dashboard (home, projects, templates, media, exports, profile, settings)
+  pages/                  Landing, Dashboard (home, projects, templates, media, exports, settings)
   photo/
     PhotoEditor.tsx       layers, crop, draw, text, shapes, stickers, frames, compare, export
     render.ts             compositor + worker pool + processed-layer cache
@@ -71,7 +71,5 @@ src/
 - **Frame stepping** snaps to the project frame rate. Browsers don't expose exact source-frame seeking.
 - **Safari:** older versions ignore canvas filters. The editor detects this and shows a warning.
 - **FFmpeg.wasm was not used.** It needs cross-origin isolation headers (SharedArrayBuffer), which many hosts, including the Claude artifact viewer, can't provide. Native browser encoders are faster for real-time export.
-- **Accounts are device-local.** Hashed credentials and projects are stored in this browser's IndexedDB. Projects don't sync across devices.
-  - To add cloud accounts, replace `lib/auth.tsx` and `lib/db.ts` with a Supabase or Firebase adapter.
-  - Enable Row Level Security keyed on `auth.uid()` so users can't read each other's projects.
-  - The rest of the app only talks to those two modules.
+- **There are no accounts or sign-in.** Anyone using this browser can access the same local workspace. Projects, media and exports are stored in this browser and do not sync or back up online.
+- Existing device-local account data is moved into the shared local workspace the first time the updated app opens; saved credentials and sessions are removed.

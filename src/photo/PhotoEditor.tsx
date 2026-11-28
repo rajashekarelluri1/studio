@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { Button, Dropzone, Field, IconBtn, Modal, Progress, Slider, cx, inputCls, useToast } from '../components/ui';
 import { MediaPanel, PanelTitle, RecoveryBanner, TopBar } from '../components/EditorChrome';
-import { useAuth } from '../lib/auth';
+import { useLocalWorkspace } from '../lib/localWorkspace';
 import { getMedia, logActivity, putExport, uid } from '../lib/db';
 import { useProject } from '../lib/useProject';
 import { downloadBlob, fmtBytes, importFiles } from '../lib/media';
@@ -46,14 +46,14 @@ const ADJ: { key: keyof Adjustments; label: string; min: number; max: number }[]
 const CROP_ASPECTS: [string, number | null][] = [['Free', null], ['Original', -1], ['1:1', 1], ['4:5', 4 / 5], ['16:9', 16 / 9], ['9:16', 9 / 16], ['3:2', 3 / 2]];
 
 export default function PhotoEditor({ projectId }: { projectId: string }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const blobCache = useRef(new Map<string, Blob>());
   const getBlob = useCallback(async (id: string) => {
     let b = blobCache.current.get(id);
-    if (!b && user) { b = (await getMedia(user.id, id))?.blob; if (b) blobCache.current.set(id, b); }
+    if (!b) { b = (await getMedia(workspace.id, id))?.blob; if (b) blobCache.current.set(id, b); }
     return b;
-  }, [user]);
+  }, [workspace.id]);
 
   const docRef = useRef<PhotoDoc | null>(null);
   const makeThumb = useCallback(async () => {
@@ -152,9 +152,8 @@ export default function PhotoEditor({ projectId }: { projectId: string }) {
   }, [doc, P.meta, set]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onDropFiles = async (f: FileList) => {
-    if (!user) return;
     setBusy(true);
-    const added = await importFiles(user.id, f, ['image'], (m) => toast(m, 'error'));
+    const added = await importFiles(workspace.id, f, ['image'], (m) => toast(m, 'error'));
     setBusy(false);
     added.forEach((m, i) => setTimeout(() => addMedia(m), i * 30));
   };
@@ -466,7 +465,7 @@ export default function PhotoEditor({ projectId }: { projectId: string }) {
             onDrop={async (e) => {
               e.preventDefault();
               const id = e.dataTransfer.getData('application/x-er-media');
-              if (id && user) { const m = await getMedia(user.id, id); if (m) addMedia(m); }
+              if (id) { const m = await getMedia(workspace.id, id); if (m) addMedia(m); }
               else if (e.dataTransfer.files.length) onDropFiles(e.dataTransfer.files);
             }}>
             <div className="grid min-h-full min-w-full place-items-center p-6" style={{ width: doc.width * view + 48, height: doc.height * view + 48 }}>
@@ -844,9 +843,9 @@ function CanvasPanel({ doc, set }: { doc: PhotoDoc; set: (u: (d: PhotoDoc) => Ph
 function ExportDialog({ open, onClose, doc, name, projectId, getBlob }: {
   open: boolean; onClose: () => void; doc: PhotoDoc; name: string; projectId: string; getBlob: (id: string) => Promise<Blob | undefined>;
 }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
-  const [fmt, setFmt] = useState<'image/png' | 'image/jpeg' | 'image/webp'>(user?.settings.defaultPhotoFormat || 'image/png');
+  const [fmt, setFmt] = useState<'image/png' | 'image/jpeg' | 'image/webp'>(workspace.settings.defaultPhotoFormat);
   const [quality, setQuality] = useState(92);
   const [scale, setScale] = useState(1);
   const [progress, setProgress] = useState<number | null>(null);
@@ -858,7 +857,6 @@ function ExportDialog({ open, onClose, doc, name, projectId, getBlob }: {
   const webpOk = useMemo(() => { const c = document.createElement('canvas'); c.width = c.height = 1; return c.toDataURL('image/webp').startsWith('data:image/webp'); }, []);
 
   const run = async () => {
-    if (!user) return;
     setProgress(0.1);
     try {
       const imgs = await prepareImages(doc, scale, getBlob);
@@ -875,8 +873,8 @@ function ExportDialog({ open, onClose, doc, name, projectId, getBlob }: {
       setProgress(0.9);
       const ext = fmt === 'image/jpeg' ? 'jpg' : fmt.split('/')[1];
       const file = `${name.replace(/[^\w\- ]+/g, '').trim() || 'image'}_${W}x${H}.${ext}`;
-      await putExport({ id: uid(), userId: user.id, projectId, name: file, type: fmt, size: blob.size, width: W, height: H, blob, createdAt: Date.now() });
-      logActivity(user.id, `Exported “${file}”`);
+      await putExport({ id: uid(), userId: workspace.id, projectId, name: file, type: fmt, size: blob.size, width: W, height: H, blob, createdAt: Date.now() });
+      logActivity(workspace.id, `Exported “${file}”`);
       downloadBlob(blob, file);
       setResult({ size: blob.size, w: W, h: H });
     } catch (e) {

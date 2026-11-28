@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import fixWebmDuration from 'fix-webm-duration';
 import { AlertTriangle, CheckCircle2, Download } from 'lucide-react';
 import { Button, Field, Modal, Progress, cx, inputCls, useToast } from '../components/ui';
-import { useAuth } from '../lib/auth';
+import { useLocalWorkspace } from '../lib/localWorkspace';
 import { logActivity, putExport, uid } from '../lib/db';
 import { downloadBlob, fmtBytes, fmtTime } from '../lib/media';
 import { pickRecorderMimes, type VideoEngine } from './engine';
@@ -11,11 +11,11 @@ import type { VideoDoc } from '../lib/types';
 const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
 
 export default function ExportDialog({ onClose, engine, doc, name, projectId }: { onClose: () => void; engine: VideoEngine; doc: VideoDoc; name: string; projectId: string }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const formats = useMemo(() => pickRecorderMimes(), []);
   const [fmt, setFmt] = useState(formats[0]?.mime ?? '');
-  const [res, setRes] = useState<number | 'custom'>(user?.settings.defaultVideoResolution ?? 1080);
+  const [res, setRes] = useState<number | 'custom'>(workspace.settings.defaultVideoResolution);
   const [aspect, setAspect] = useState<'project' | '16:9' | '9:16' | '1:1'>('project');
   const [custom, setCustom] = useState({ w: doc.width, h: doc.height });
   const [fps, setFps] = useState(doc.fps || 30);
@@ -40,7 +40,7 @@ export default function ExportDialog({ onClose, engine, doc, name, projectId }: 
   useEffect(() => () => abort.current?.abort(), []);
 
   const start = async () => {
-    if (!user || !selected) return;
+    if (!selected) return;
     setErr(''); setDone(null); setProgress(0);
     const c = canvasRef.current!;
     c.width = W; c.height = H;
@@ -52,8 +52,8 @@ export default function ExportDialog({ onClose, engine, doc, name, projectId }: 
       // Verify the result actually decodes before calling it a success.
       await verify(blob);
       const file = `${name.replace(/[^\w\- ]+/g, '').trim() || 'video'}_${W}x${H}.${selected.ext}`;
-      await putExport({ id: uid(), userId: user.id, projectId, name: file, type: blob.type, size: blob.size, width: W, height: H, blob, createdAt: Date.now() });
-      logActivity(user.id, `Exported “${file}”`);
+      await putExport({ id: uid(), userId: workspace.id, projectId, name: file, type: blob.type, size: blob.size, width: W, height: H, blob, createdAt: Date.now() });
+      logActivity(workspace.id, `Exported “${file}”`);
       setDone({ blob, file, w: W, h: H, dur: duration });
       downloadBlob(blob, file);
     } catch (e) {

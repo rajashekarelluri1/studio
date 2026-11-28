@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { Button, Field, IconBtn, Slider, cx, inputCls, useToast } from '../components/ui';
 import { MediaPanel, PanelTitle, RecoveryBanner, TopBar } from '../components/EditorChrome';
-import { useAuth } from '../lib/auth';
+import { useLocalWorkspace } from '../lib/localWorkspace';
 import { getMedia, listMedia, uid } from '../lib/db';
 import { useProject } from '../lib/useProject';
 import { fmtTime, thumbFrom } from '../lib/media';
@@ -35,7 +35,7 @@ const TEXT_PRESETS: { label: string; p: Partial<TextClip> }[] = [
 ];
 
 export default function VideoEditor({ projectId }: { projectId: string }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const previewRef = useRef<HTMLCanvasElement>(null);
   const makeThumb = useCallback(async () => {
@@ -48,7 +48,7 @@ export default function VideoEditor({ projectId }: { projectId: string }) {
   const set = P.set;
 
   const [media, setMedia] = useState<Map<string, MediaRecord>>(new Map());
-  const refreshMedia = useCallback(async () => { if (user) setMedia(new Map((await listMedia(user.id)).map((m) => [m.id, m]))); }, [user]);
+  const refreshMedia = useCallback(async () => { setMedia(new Map((await listMedia(workspace.id)).map((m) => [m.id, m]))); }, [workspace.id]);
   useEffect(() => { refreshMedia(); }, [refreshMedia]);
 
   const timeStore = useMemo(() => createTimeStore(), []);
@@ -66,7 +66,7 @@ export default function VideoEditor({ projectId }: { projectId: string }) {
   useEffect(() => {
     if (!P.ready || engine.current) return;
     const e = new VideoEngine(doc, async (id) => {
-      const m = await getMedia(user!.id, id);
+      const m = await getMedia(workspace.id, id);
       return m ? { blob: m.blob, kind: m.kind } : undefined;
     });
     e.onTime = (t) => timeStore.set(t);
@@ -74,7 +74,7 @@ export default function VideoEditor({ projectId }: { projectId: string }) {
     if (previewRef.current) e.attach(previewRef.current);
     e.setDoc(doc);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [P.ready]);
+  }, [P.ready, workspace.id]);
   useEffect(() => () => { engine.current?.dispose(); engine.current = null; }, []);
   useEffect(() => { if (doc && engine.current) engine.current.setDoc(doc); }, [doc]);
 
@@ -155,7 +155,7 @@ export default function VideoEditor({ projectId }: { projectId: string }) {
   };
 
   const onDropMedia = async (id: string, trackId: string, at: number) => {
-    const m = media.get(id) ?? (user ? await getMedia(user.id, id) : undefined);
+    const m = media.get(id) ?? await getMedia(workspace.id, id);
     if (m) addMedia(m, trackId, at);
   };
 

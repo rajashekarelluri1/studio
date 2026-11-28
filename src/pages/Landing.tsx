@@ -3,7 +3,6 @@ import { motion, useReducedMotion, useScroll, useTransform } from 'framer-motion
 import { ArrowDown, ArrowRight, Clapperboard, Cpu, Image as ImageIcon, Layers, Lock, Sparkles, Type, Wand2 } from 'lucide-react';
 import { Brand, Button, Footer } from '../components/ui';
 import { navigate } from '../lib/router';
-import { useAuth } from '../lib/auth';
 import { ThemeToggle } from '../components/Theme';
 
 const features = [
@@ -24,14 +23,13 @@ const steps = [
 const imagePath = (filename: string) => `${import.meta.env.BASE_URL}images/${filename}`;
 
 export default function Landing() {
-  const { user } = useAuth();
   const reducedMotion = useReducedMotion();
   const heroRef = useRef<HTMLElement>(null);
   const { scrollYProgress } = useScroll({ target: heroRef, offset: ['start start', 'end start'] });
   const heroImageY = useTransform(scrollYProgress, [0, 1], [0, 90]);
   const heroImageRotate = useTransform(scrollYProgress, [0, 1], [1.5, -2]);
   const heroCopyY = useTransform(scrollYProgress, [0, 1], [0, -42]);
-  const go = () => navigate(user ? '/app' : '/register');
+  const go = () => navigate('/app');
 
   return (
     <div className="min-h-full overflow-hidden bg-ink-950">
@@ -42,14 +40,7 @@ export default function Landing() {
             <a href="#features" className="hidden px-3 text-sm text-zinc-400 hover:text-white sm:block">The studio</a>
             <a href="#workflow" className="hidden px-3 text-sm text-zinc-400 hover:text-white sm:block">How it works</a>
             <ThemeToggle />
-            {user ? (
-              <Button size="sm" variant="primary" className="px-2 sm:px-3" aria-label="Open studio" onClick={() => navigate('/app')}><span className="sm:hidden">Open</span><span className="hidden sm:inline">Open studio</span></Button>
-            ) : (
-              <>
-                <Button size="sm" variant="ghost" className="hidden sm:inline-flex" onClick={() => navigate('/login')}>Sign in</Button>
-                <Button size="sm" variant="primary" className="px-2 sm:px-3" aria-label="Get started" onClick={() => navigate('/register')}><span className="sm:hidden">Start</span><span className="hidden sm:inline">Get started</span></Button>
-              </>
-            )}
+            <Button size="sm" variant="primary" className="px-2 sm:px-3" aria-label="Open studio" onClick={() => navigate('/app')}><span className="sm:hidden">Open</span><span className="hidden sm:inline">Open studio</span></Button>
           </nav>
         </div>
       </header>

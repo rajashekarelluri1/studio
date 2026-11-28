@@ -1,15 +1,5 @@
 // ---------- Shared domain types ----------
 
-export interface User {
-  id: string;
-  name: string;
-  email: string;
-  salt: string; // base64
-  hash: string; // base64 PBKDF2-SHA256
-  createdAt: number;
-  settings: UserSettings;
-}
-
 export interface UserSettings {
   autosave: boolean;
   defaultPhotoFormat: 'image/png' | 'image/jpeg' | 'image/webp';

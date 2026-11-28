@@ -4,7 +4,7 @@ import { Button, Dropzone, IconBtn, Logo, cx, useToast } from './ui';
 import { navigate } from '../lib/router';
 import { listMedia } from '../lib/db';
 import { fmtBytes, fmtTime, importFiles } from '../lib/media';
-import { useAuth } from '../lib/auth';
+import { useLocalWorkspace } from '../lib/localWorkspace';
 import type { MediaRecord } from '../lib/types';
 import type { SaveState } from '../lib/useProject';
 import { ThemeToggle } from './Theme';
@@ -58,16 +58,15 @@ export function RecoveryBanner({ at, onRestore, onDiscard }: { at: number; onRes
 }
 
 export function MediaPanel({ kinds, onAdd, accept }: { kinds: MediaRecord['kind'][]; onAdd: (m: MediaRecord) => void; accept: string }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const [items, setItems] = useState<MediaRecord[]>([]);
   const [busy, setBusy] = useState(false);
-  const refresh = useCallback(async () => { if (user) setItems((await listMedia(user.id)).filter((m) => kinds.includes(m.kind))); }, [user, kinds.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  const refresh = useCallback(async () => { setItems((await listMedia(workspace.id)).filter((m) => kinds.includes(m.kind))); }, [workspace.id, kinds.join()]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { refresh(); }, [refresh]);
   const onFiles = async (f: FileList) => {
-    if (!user) return;
     setBusy(true);
-    const added = await importFiles(user.id, f, kinds, (m) => toast(m, 'error'));
+    const added = await importFiles(workspace.id, f, kinds, (m) => toast(m, 'error'));
     setBusy(false);
     await refresh();
     if (added.length) toast(`Imported ${added.length} file${added.length > 1 ? 's' : ''}`, 'success');

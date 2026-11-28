@@ -1,10 +1,7 @@
 import { openDB, type IDBPDatabase } from 'idb';
-import type { ActivityRecord, ExportRecord, MediaRecord, ProjectMeta, ProjectRecord, User } from './types';
+import type { ActivityRecord, ExportRecord, MediaRecord, ProjectMeta, ProjectRecord, UserSettings } from './types';
 
-// All data lives in IndexedDB on this device. Every query is scoped by userId so
-// one account can never list or open another account's projects, media or exports.
-
-interface Session { token: string; userId: string; expires: number }
+// All projects, media and exports live in this browser's local workspace.
 
 let dbp: Promise<IDBPDatabase> | null = null;
 
@@ -31,50 +28,69 @@ async function ensureIDB() {
 
 function db() {
   if (!dbp) {
-    dbp = ensureIDB().then(() => openDB('elluri-studio', 1, {
-      upgrade(d) {
-        const users = d.createObjectStore('users', { keyPath: 'id' });
-        users.createIndex('email', 'email', { unique: true });
-        d.createObjectStore('sessions', { keyPath: 'token' });
-        const p = d.createObjectStore('projects', { keyPath: 'id' });
-        p.createIndex('userId', 'userId');
-        const pm = d.createObjectStore('projectMeta', { keyPath: 'id' });
-        pm.createIndex('userId', 'userId');
-        const m = d.createObjectStore('media', { keyPath: 'id' });
-        m.createIndex('userId', 'userId');
-        const e = d.createObjectStore('exports', { keyPath: 'id' });
-        e.createIndex('userId', 'userId');
-        const a = d.createObjectStore('activity', { keyPath: 'id' });
-        a.createIndex('userId', 'userId');
-        d.createObjectStore('recovery', { keyPath: 'id' });
+    dbp = ensureIDB().then(() => openDB('elluri-studio', 3, {
+      upgrade(d, oldVersion) {
+        if (oldVersion < 1) {
+          const p = d.createObjectStore('projects', { keyPath: 'id' });
+          p.createIndex('userId', 'userId');
+          const pm = d.createObjectStore('projectMeta', { keyPath: 'id' });
+          pm.createIndex('userId', 'userId');
+          const m = d.createObjectStore('media', { keyPath: 'id' });
+          m.createIndex('userId', 'userId');
+          const e = d.createObjectStore('exports', { keyPath: 'id' });
+          e.createIndex('userId', 'userId');
+          const a = d.createObjectStore('activity', { keyPath: 'id' });
+          a.createIndex('userId', 'userId');
+          d.createObjectStore('recovery', { keyPath: 'id' });
+        }
+        if (oldVersion < 2) d.createObjectStore('appSettings', { keyPath: 'key' });
+        if (oldVersion < 3) {
+          if (d.objectStoreNames.contains('users')) d.deleteObjectStore('users');
+          if (d.objectStoreNames.contains('sessions')) d.deleteObjectStore('sessions');
+        }
       },
     }));
   }
   return dbp;
 }
 
+export async function migrateToLocalWorkspace(userId: string) {
+  const d = await db();
+  if (await d.get('appSettings', 'local-workspace-migrated')) return;
+
+  const storeNames = ['projects', 'projectMeta', 'media', 'exports', 'activity', 'recovery', 'appSettings'] as const;
+  const tx = d.transaction(storeNames, 'readwrite');
+  const [projects, projectMeta, media, exportsList, activity, recovery] = await Promise.all([
+    tx.objectStore('projects').getAll(),
+    tx.objectStore('projectMeta').getAll(),
+    tx.objectStore('media').getAll(),
+    tx.objectStore('exports').getAll(),
+    tx.objectStore('activity').getAll(),
+    tx.objectStore('recovery').getAll(),
+  ]);
+  const writes: Promise<unknown>[] = [
+    tx.objectStore('appSettings').put({ key: 'local-workspace-migrated', value: true }),
+  ];
+  writes.push(...projects.filter((r) => r.userId !== userId).map((r) => tx.objectStore('projects').put({ ...r, userId })));
+  writes.push(...projectMeta.filter((r) => r.userId !== userId).map((r) => tx.objectStore('projectMeta').put({ ...r, userId })));
+  writes.push(...media.filter((r) => r.userId !== userId).map((r) => tx.objectStore('media').put({ ...r, userId })));
+  writes.push(...exportsList.filter((r) => r.userId !== userId).map((r) => tx.objectStore('exports').put({ ...r, userId })));
+  writes.push(...activity.filter((r) => r.userId !== userId).map((r) => tx.objectStore('activity').put({ ...r, userId })));
+  writes.push(...recovery.filter((r) => r.userId !== userId).map((r) => tx.objectStore('recovery').put({ ...r, userId })));
+  await Promise.all([...writes, tx.done]);
+}
+
+export async function getLocalWorkspaceSettings() {
+  const saved = await (await db()).get('appSettings', 'local-workspace-settings') as { value: UserSettings } | undefined;
+  return saved?.value;
+}
+
+export async function putLocalWorkspaceSettings(settings: UserSettings) {
+  await (await db()).put('appSettings', { key: 'local-workspace-settings', value: settings });
+}
+
 export const uid = () =>
   (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
-
-// ---- users & sessions ----
-export async function getUserByEmail(email: string) {
-  return (await db()).getFromIndex('users', 'email', email.toLowerCase()) as Promise<User | undefined>;
-}
-export async function getUser(id: string) {
-  return (await db()).get('users', id) as Promise<User | undefined>;
-}
-export async function putUser(u: User) {
-  await (await db()).put('users', u);
-}
-export async function putSession(s: Session) {
-  await (await db()).put('sessions', s);
-}
-export async function getSession(token: string) {
-  return (await db()).get('sessions', token) as Promise<Session | undefined>;
-}
-export async function deleteSession(token: string) {
-  await (await db()).delete('sessions', token);
-}
 
 // ---- projects ----
 // Metadata (with thumbnail) is stored separately from the heavy document so the

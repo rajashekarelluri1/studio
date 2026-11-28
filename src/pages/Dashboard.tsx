@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Clapperboard, Copy, Download, FolderOpen, Home, Image as ImageIcon, LayoutTemplate, LogOut, Menu, Music, Pencil, Plus, Settings,
+  Clapperboard, Copy, Download, FolderOpen, Home, Image as ImageIcon, LayoutTemplate, Menu, Music, Pencil, Plus, Settings,
   Trash2, Upload, User as UserIcon, Film, HardDrive, Clock, X,
 } from 'lucide-react';
 import { Brand, Button, Dropzone, Field, Footer, IconBtn, Modal, cx, inputCls, useToast } from '../components/ui';
-import { useAuth, validatePassword } from '../lib/auth';
+import { useLocalWorkspace } from '../lib/localWorkspace';
 import { navigate } from '../lib/router';
 import {
   clearUserData, deleteExport, deleteMedia, deleteProject, getExport, listActivity, listExports, listMedia, listProjects,
@@ -31,7 +31,7 @@ const NAV = [
 type ExportMeta = Omit<ExportRecord, 'blob'>;
 
 export default function Dashboard({ section }: { section: string }) {
-  const { user, logout } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [media, setMedia] = useState<MediaRecord[]>([]);
@@ -41,13 +41,11 @@ export default function Dashboard({ section }: { section: string }) {
   const [mobileNav, setMobileNav] = useState(false);
 
   const refresh = useCallback(async () => {
-    if (!user) return;
-    const [p, m, e, a] = await Promise.all([listProjects(user.id), listMedia(user.id), listExports(user.id), listActivity(user.id)]);
+    const [p, m, e, a] = await Promise.all([listProjects(workspace.id), listMedia(workspace.id), listExports(workspace.id), listActivity(workspace.id)]);
     setProjects(p); setMedia(m); setExports(e); setActivity(a);
-  }, [user]);
+  }, [workspace.id]);
   useEffect(() => { refresh().catch((e) => toast(String(e), 'error')); }, [refresh, toast]);
 
-  if (!user) return null;
   const open = (p: ProjectMeta) => navigate(`/${p.kind}/${p.id}`);
 
   const content = (() => {
@@ -74,10 +72,10 @@ export default function Dashboard({ section }: { section: string }) {
         </a>
       ))}
       <div className="mt-auto rounded-xl border border-white/5 bg-ink-850 p-3">
-        <div className="truncate text-sm text-white">{user.name}</div>
-        <div className="truncate text-xs text-zinc-500">{user.email}</div>
+        <div className="truncate text-sm text-white">Local workspace</div>
+        <div className="truncate text-xs text-zinc-500">Saved in this browser</div>
         <ThemeToggle />
-        <Button size="sm" variant="ghost" className="mt-2 w-full justify-start px-2" onClick={() => logout().then(() => navigate('/'))}><LogOut size={14} /> Log out</Button>
+        <Button size="sm" variant="ghost" className="mt-2 w-full justify-start px-2" onClick={() => navigate('/')}><Home size={14} /> Back to home</Button>
       </div>
     </nav>
   );
@@ -110,7 +108,6 @@ export default function Dashboard({ section }: { section: string }) {
 function HomePanel({ projects, media, exportsList, activity, onOpen, onNew }: {
   projects: ProjectMeta[]; media: MediaRecord[]; exportsList: ExportMeta[]; activity: ActivityRecord[]; onOpen: (p: ProjectMeta) => void; onNew: (k: ProjectKind) => void;
 }) {
-  const { user } = useAuth();
   const hour = new Date().getHours();
   const greet = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const stats = [
@@ -124,7 +121,7 @@ function HomePanel({ projects, media, exportsList, activity, onOpen, onNew }: {
       <div className="dashboard-hero relative overflow-hidden rounded-3xl border border-white/5 p-8" style={{ background: 'linear-gradient(130deg,#1d1238 0%,#0f1730 60%,#0b0b12 100%)' }}>
         <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full bg-accent-500/30 blur-3xl" />
         <p className="text-sm text-accent-300">{greet},</p>
-        <h1 className="mt-1 font-display text-4xl text-white">{user?.name.split(' ')[0]} — what will you create today?</h1>
+        <h1 className="mt-1 font-display text-4xl text-white">Your studio — what will you create today?</h1>
         <div className="mt-6 flex flex-wrap gap-3">
           <Button variant="primary" onClick={() => onNew('video')}><Clapperboard size={16} /> New video</Button>
           <Button onClick={() => onNew('photo')}><ImageIcon size={16} /> New photo edit</Button>
@@ -202,7 +199,7 @@ function ProjectCard({ p, onOpen, showKind, actions }: { p: ProjectMeta; onOpen:
 function ProjectGrid({ title, subtitle, items, onOpen, onNew, refresh, showKind }: {
   title: string; subtitle: string; items: ProjectMeta[]; onOpen: (p: ProjectMeta) => void; onNew: () => void; refresh: () => void; showKind?: boolean;
 }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const [renaming, setRenaming] = useState<ProjectMeta | null>(null);
   const [deleting, setDeleting] = useState<ProjectMeta | null>(null);
@@ -224,7 +221,7 @@ function ProjectGrid({ title, subtitle, items, onOpen, onNew, refresh, showKind 
             <ProjectCard key={p.id} p={p} onOpen={onOpen} showKind={showKind} actions={
               <div className="flex opacity-70 group-hover:opacity-100">
                 <IconBtn title="Rename" onClick={() => { setRenaming(p); setName(p.name); }}><Pencil size={15} /></IconBtn>
-                <IconBtn title="Duplicate" onClick={async () => { await duplicateProject(user!.id, p.id); toast('Project duplicated', 'success'); refresh(); }}><Copy size={15} /></IconBtn>
+                <IconBtn title="Duplicate" onClick={async () => { await duplicateProject(workspace.id, p.id); toast('Project duplicated', 'success'); refresh(); }}><Copy size={15} /></IconBtn>
                 <IconBtn title="Delete" onClick={() => setDeleting(p)}><Trash2 size={15} /></IconBtn>
               </div>
             } />
@@ -233,7 +230,7 @@ function ProjectGrid({ title, subtitle, items, onOpen, onNew, refresh, showKind 
       ) : <EmptyState text={q ? 'No projects match your search.' : 'Nothing here yet.'} action={!q && <Button variant="primary" onClick={onNew}><Plus size={16} /> Create a project</Button>} />}
 
       <Modal open={!!renaming} onClose={() => setRenaming(null)} title="Rename project">
-        <form onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; await renameProject(user!.id, renaming!.id, name.trim()); setRenaming(null); refresh(); }} className="space-y-4">
+        <form onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; await renameProject(workspace.id, renaming!.id, name.trim()); setRenaming(null); refresh(); }} className="space-y-4">
           <input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} autoFocus maxLength={80} />
           <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={() => setRenaming(null)}>Cancel</Button><Button variant="primary" type="submit">Save</Button></div>
         </form>
@@ -242,7 +239,7 @@ function ProjectGrid({ title, subtitle, items, onOpen, onNew, refresh, showKind 
         <p className="text-sm text-zinc-400">“{deleting?.name}” will be permanently deleted. Media in your library and exported files are kept.</p>
         <div className="mt-5 flex justify-end gap-2">
           <Button variant="ghost" onClick={() => setDeleting(null)}>Cancel</Button>
-          <Button variant="danger" onClick={async () => { await deleteProject(user!.id, deleting!.id); setDeleting(null); toast('Project deleted'); refresh(); }}>Delete</Button>
+          <Button variant="danger" onClick={async () => { await deleteProject(workspace.id, deleting!.id); setDeleting(null); toast('Project deleted'); refresh(); }}>Delete</Button>
         </div>
       </Modal>
     </div>
@@ -253,7 +250,7 @@ function ProjectGrid({ title, subtitle, items, onOpen, onNew, refresh, showKind 
 const PHOTO_SIZES = [{ id: 'auto', label: 'From my photo', w: 0, h: 0 }, ...SOCIAL_SIZES, { id: 'a4', label: 'A4 Print (300dpi)', w: 2480, h: 3508 }, { id: 'hd', label: 'HD 1920×1080', w: 1920, h: 1080 }];
 
 function NewProjectModal({ kind, onClose }: { kind: ProjectKind | null; onClose: () => void }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const [k, setK] = useState<ProjectKind>('video');
   const [name, setName] = useState('');
@@ -265,7 +262,7 @@ function NewProjectModal({ kind, onClose }: { kind: ProjectKind | null; onClose:
   useEffect(() => { if (kind) { setK(kind); setName(''); } }, [kind]);
 
   const create = async () => {
-    if (!user) return;
+
     setBusy(true);
     try {
       const nm = name.trim() || (k === 'video' ? 'Untitled video' : 'Untitled photo');
@@ -274,13 +271,13 @@ function NewProjectModal({ kind, onClose }: { kind: ProjectKind | null; onClose:
         const short = 1080;
         const w = a.w >= a.h ? Math.round((short * a.w) / a.h / 2) * 2 : short;
         const h = a.w >= a.h ? short : Math.round((short * a.h) / a.w / 2) * 2;
-        const p = await createVideoProject(user.id, { name: nm, width: w, height: h });
+        const p = await createVideoProject(workspace.id, { name: nm, width: w, height: h });
         navigate(`/video/${p.id}`);
       } else {
         const s = PHOTO_SIZES.find((x) => x.id === size)!;
         const w = size === 'custom' ? cw : s?.w || 1920;
         const h = size === 'custom' ? ch : s?.h || 1080;
-        const p = await createPhotoProject(user.id, { name: nm, width: w, height: h, template: size === 'auto' ? undefined : size, style: 'blank' });
+        const p = await createPhotoProject(workspace.id, { name: nm, width: w, height: h, template: size === 'auto' ? undefined : size, style: 'blank' });
         navigate(`/photo/${p.id}${size === 'auto' ? '?import=1' : ''}`);
       }
     } catch (e) {
@@ -330,7 +327,7 @@ function NewProjectModal({ kind, onClose }: { kind: ProjectKind | null; onClose:
 
 // ---------------- Templates ----------------
 function Templates() {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const styles: { id: TemplateStyle; label: string; bg: string; fg: string }[] = [
     { id: 'bold', label: 'Bold title', bg: 'linear-gradient(135deg,#0d0b1a,#3b1d7a)', fg: '#fff' },
@@ -341,12 +338,12 @@ function Templates() {
   const [style, setStyle] = useState<TemplateStyle>('bold');
   const use = async (s: (typeof SOCIAL_SIZES)[number]) => {
     try {
-      const p = await createPhotoProject(user!.id, { name: `${s.label} design`, width: s.w, height: s.h, style, template: s.id });
+      const p = await createPhotoProject(workspace.id, { name: `${s.label} design`, width: s.w, height: s.h, style, template: s.id });
       navigate(`/photo/${p.id}`);
     } catch (e) { toast((e as Error).message, 'error'); }
   };
   const useVideo = async (label: string, w: number, h: number) => {
-    const p = await createVideoProject(user!.id, { name: label, width: w, height: h, template: label });
+    const p = await createVideoProject(workspace.id, { name: label, width: w, height: h, template: label });
     navigate(`/video/${p.id}`);
   };
   return (
@@ -399,7 +396,7 @@ function Templates() {
 
 // ---------------- Media library ----------------
 function MediaLibrary({ media, refresh }: { media: MediaRecord[]; refresh: () => void }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const toast = useToast();
   const [filter, setFilter] = useState<'all' | MediaRecord['kind']>('all');
   const [preview, setPreview] = useState<MediaRecord | null>(null);
@@ -411,7 +408,7 @@ function MediaLibrary({ media, refresh }: { media: MediaRecord[]; refresh: () =>
 
   const onFiles = async (f: FileList) => {
     setBusy(true);
-    const added = await importFiles(user!.id, f, ['video', 'audio', 'image'], (m) => toast(m, 'error'));
+    const added = await importFiles(workspace.id, f, ['video', 'audio', 'image'], (m) => toast(m, 'error'));
     setBusy(false);
     if (added.length) toast(`Imported ${added.length} file${added.length > 1 ? 's' : ''}`, 'success');
     refresh();
@@ -442,7 +439,7 @@ function MediaLibrary({ media, refresh }: { media: MediaRecord[]; refresh: () =>
               </button>
               <div className="flex items-center gap-1 p-2">
                 <div className="min-w-0 flex-1"><div className="truncate text-xs text-zinc-200">{m.name}</div><div className="text-[10px] text-zinc-500">{fmtBytes(m.size)}</div></div>
-                <IconBtn title="Delete" className="h-7 w-7" onClick={async () => { await deleteMedia(user!.id, m.id); refresh(); }}><Trash2 size={13} /></IconBtn>
+                <IconBtn title="Delete" className="h-7 w-7" onClick={async () => { await deleteMedia(workspace.id, m.id); refresh(); }}><Trash2 size={13} /></IconBtn>
               </div>
             </div>
           ))}
@@ -461,7 +458,7 @@ function MediaLibrary({ media, refresh }: { media: MediaRecord[]; refresh: () =>
 
 // ---------------- Exports ----------------
 function Exports({ items, refresh }: { items: ExportMeta[]; refresh: () => void }) {
-  const { user } = useAuth();
+  const { workspace } = useLocalWorkspace();
   const [preview, setPreview] = useState<{ url: string; e: ExportMeta } | null>(null);
   useEffect(() => () => { if (preview) URL.revokeObjectURL(preview.url); }, [preview]);
   return (
@@ -474,9 +471,9 @@ function Exports({ items, refresh }: { items: ExportMeta[]; refresh: () => void 
             <div key={e.id} className="flex items-center gap-4 border-b border-white/5 bg-ink-900 px-4 py-3 last:border-0">
               <div className="grid h-10 w-10 place-items-center rounded-lg bg-accent-500/15 text-accent-300">{e.type.startsWith('video') ? <Film size={18} /> : <ImageIcon size={18} />}</div>
               <div className="min-w-0 flex-1"><div className="truncate text-sm text-white">{e.name}</div><div className="text-xs text-zinc-500">{e.width}×{e.height} · {e.type.split(';')[0]} · {fmtBytes(e.size)} · {timeAgo(e.createdAt)}</div></div>
-              <Button size="sm" variant="ghost" onClick={async () => { const r = await getExport(user!.id, e.id); if (r) setPreview({ url: URL.createObjectURL(r.blob), e }); }}>Preview</Button>
-              <Button size="sm" onClick={async () => { const r = await getExport(user!.id, e.id); if (r) downloadBlob(r.blob, r.name); }}><Download size={14} /> Download</Button>
-              <IconBtn title="Delete" onClick={async () => { await deleteExport(user!.id, e.id); refresh(); }}><Trash2 size={15} /></IconBtn>
+              <Button size="sm" variant="ghost" onClick={async () => { const r = await getExport(workspace.id, e.id); if (r) setPreview({ url: URL.createObjectURL(r.blob), e }); }}>Preview</Button>
+              <Button size="sm" onClick={async () => { const r = await getExport(workspace.id, e.id); if (r) downloadBlob(r.blob, r.name); }}><Download size={14} /> Download</Button>
+              <IconBtn title="Delete" onClick={async () => { await deleteExport(workspace.id, e.id); refresh(); }}><Trash2 size={15} /></IconBtn>
             </div>
           ))}
         </div>
@@ -490,18 +487,13 @@ function Exports({ items, refresh }: { items: ExportMeta[]; refresh: () => void 
 
 // ---------------- Profile ----------------
 function Profile({ projects, media, exportsList }: { projects: ProjectMeta[]; media: MediaRecord[]; exportsList: ExportMeta[] }) {
-  const { user, update, changePassword } = useAuth();
-  const toast = useToast();
-  const [name, setName] = useState(user!.name);
-  const [oldP, setOldP] = useState('');
-  const [newP, setNewP] = useState('');
   const [quota, setQuota] = useState<{ usage?: number; quota?: number }>({});
   useEffect(() => { navigator.storage?.estimate?.().then(setQuota).catch(() => {}); }, []);
   return (
     <div className="max-w-2xl space-y-8">
       <div className="flex items-center gap-5">
-        <div className="grid h-20 w-20 place-items-center rounded-2xl bg-gradient-to-br from-accent-600 to-azure-500 font-display text-3xl text-white">{user!.name.slice(0, 1).toUpperCase()}</div>
-        <div><h1 className="font-display text-3xl text-white">{user!.name}</h1><p className="text-sm text-zinc-400">{user!.email} · member since {new Date(user!.createdAt).toLocaleDateString()}</p></div>
+        <div className="grid h-20 w-20 place-items-center rounded-2xl bg-gradient-to-br from-accent-600 to-azure-500 font-display text-3xl text-white">ER</div>
+        <div><h1 className="font-display text-3xl text-white">Your local studio</h1><p className="text-sm text-zinc-400">No account needed · saved only in this browser</p></div>
       </div>
       <div className="grid grid-cols-3 gap-3 text-center">
         {[['Projects', projects.length], ['Media', media.length], ['Exports', exportsList.length]].map(([l, v]) => (
@@ -509,31 +501,19 @@ function Profile({ projects, media, exportsList }: { projects: ProjectMeta[]; me
         ))}
       </div>
       {quota.quota && <p className="text-xs text-zinc-500">Browser storage used: {fmtBytes(quota.usage || 0)} of {fmtBytes(quota.quota)} available to this site.</p>}
-      <form className="space-y-3 rounded-2xl border border-white/5 bg-ink-900 p-5" onSubmit={async (e) => { e.preventDefault(); if (!name.trim()) return; await update({ name: name.trim() }); toast('Profile updated', 'success'); }}>
-        <h2 className="text-white">Profile details</h2>
-        <Field label="Display name"><input className={inputCls} value={name} onChange={(e) => setName(e.target.value)} maxLength={60} /></Field>
-        <Button variant="primary" type="submit">Save changes</Button>
-      </form>
-      <form className="space-y-3 rounded-2xl border border-white/5 bg-ink-900 p-5" onSubmit={async (e) => {
-        e.preventDefault();
-        const err = validatePassword(newP);
-        if (err) return toast(err, 'error');
-        try { await changePassword(oldP, newP); setOldP(''); setNewP(''); toast('Password changed', 'success'); } catch (er) { toast((er as Error).message, 'error'); }
-      }}>
-        <h2 className="text-white">Change password</h2>
-        <Field label="Current password"><input type="password" className={inputCls} value={oldP} onChange={(e) => setOldP(e.target.value)} autoComplete="current-password" /></Field>
-        <Field label="New password"><input type="password" className={inputCls} value={newP} onChange={(e) => setNewP(e.target.value)} autoComplete="new-password" /></Field>
-        <Button type="submit">Update password</Button>
-      </form>
+      <div className="rounded-2xl border border-white/5 bg-ink-900 p-5">
+        <h2 className="text-white">Your data stays on this device</h2>
+        <p className="mt-2 text-sm leading-relaxed text-zinc-400">Projects, imported media and exports are stored in this browser. They are not synced to an account or backed up online.</p>
+      </div>
     </div>
   );
 }
 
 // ---------------- Settings ----------------
 function SettingsPanel({ refresh }: { refresh: () => void }) {
-  const { user, update } = useAuth();
+  const { workspace, update } = useLocalWorkspace();
   const toast = useToast();
-  const s = user!.settings;
+  const s = workspace.settings;
   const [confirm, setConfirm] = useState(false);
   const set = (patch: Partial<typeof s>) => update({ settings: { ...s, ...patch } });
   return (
@@ -556,10 +536,10 @@ function SettingsPanel({ refresh }: { refresh: () => void }) {
       </div>
       <div className="rounded-2xl border border-red-500/20 bg-red-950/20 p-5">
         <h2 className="text-white">Danger zone</h2>
-        <p className="mt-1 text-sm text-zinc-400">Delete all projects, media and exports for this account from this device.</p>
+        <p className="mt-1 text-sm text-zinc-400">Delete all projects, media and exports in this browser.</p>
         {confirm ? (
           <div className="mt-4 flex gap-2">
-            <Button variant="danger" onClick={async () => { await clearUserData(user!.id); setConfirm(false); toast('All data deleted'); refresh(); }}>Yes, delete everything</Button>
+            <Button variant="danger" onClick={async () => { await clearUserData(workspace.id); setConfirm(false); toast('All data deleted'); refresh(); }}>Yes, delete everything</Button>
             <Button variant="ghost" onClick={() => setConfirm(false)}><X size={14} /> Cancel</Button>
           </div>
         ) : <Button variant="danger" className="mt-4" onClick={() => setConfirm(true)}><Trash2 size={14} /> Delete all my data</Button>}
